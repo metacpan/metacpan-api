@@ -913,6 +913,9 @@ sub set_indexed {
     # files under no_index directories should not be indexed
     foreach my $dir ( @{ $meta->no_index->{directory} } ) {
         if ( $self->path eq $dir or $self->path =~ /^$dir\// ) {
+            foreach my $mod ( @{ $self->module } ) {
+                $mod->_set_indexed(false);
+            }
             $self->_set_indexed(false);
             return;
         }
