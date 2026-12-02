@@ -2414,6 +2414,14 @@ DISTRIBUTIONS
     requirements:
       ExtUtils::MakeMaker 6.17
       perl 5.006001
+  ExtUtils-CChecker-0.12
+    pathname: P/PE/PEVANS/ExtUtils-CChecker-0.12.tar.gz
+    provides:
+      ExtUtils::CChecker 0.12
+    requirements:
+      ExtUtils::CBuilder 0
+      Module::Build 0.4004
+      perl 5.014
   ExtUtils-Config-0.010
     pathname: L/LE/LEONT/ExtUtils-Config-0.010.tar.gz
     provides:
@@ -2714,6 +2722,14 @@ DISTRIBUTIONS
       FFI::Platypus 1.11
       Ref::Util 0
       perl 5.008001
+  Feature-Compat-Try-0.05
+    pathname: P/PE/PEVANS/Feature-Compat-Try-0.05.tar.gz
+    provides:
+      Feature::Compat::Try 0.05
+    requirements:
+      Module::Build 0.4004
+      Syntax::Keyword::Try 0.27
+      perl 5.014
   File-Find-Rule-0.35
     pathname: R/RC/RCLAMP/File-Find-Rule-0.35.tar.gz
     provides:
@@ -3223,6 +3239,50 @@ DISTRIBUTIONS
       JSON::PP 2.27300
       Scalar::Util 0
       perl 5.006
+  JSON-Schema-Modern-0.654
+    pathname: E/ET/ETHER/JSON-Schema-Modern-0.654.tar.gz
+    provides:
+      JSON::Schema::Modern 0.654
+      JSON::Schema::Modern::Annotation 0.654
+      JSON::Schema::Modern::Document 0.654
+      JSON::Schema::Modern::Error 0.654
+      JSON::Schema::Modern::Result 0.654
+      JSON::Schema::Modern::ResultNode 0.654
+      JSON::Schema::Modern::Utilities 0.654
+      JSON::Schema::Modern::Vocabulary 0.654
+      JSON::Schema::Modern::Vocabulary::Applicator 0.654
+      JSON::Schema::Modern::Vocabulary::Content 0.654
+      JSON::Schema::Modern::Vocabulary::Core 0.654
+      JSON::Schema::Modern::Vocabulary::FormatAnnotation 0.654
+      JSON::Schema::Modern::Vocabulary::FormatAssertion 0.654
+      JSON::Schema::Modern::Vocabulary::MetaData 0.654
+      JSON::Schema::Modern::Vocabulary::Unevaluated 0.654
+      JSON::Schema::Modern::Vocabulary::Validation 0.654
+    requirements:
+      Clone 0
+      Cpanel::JSON::XS 4.38
+      Digest::MD5 0
+      ExtUtils::MakeMaker 0
+      Feature::Compat::Try 0
+      File::ShareDir 0
+      File::ShareDir::Install 0.06
+      List::Util 1.55
+      Math::BigInt 1.999701
+      Mojolicious 7.87
+      Moo 0
+      MooX::TypeTiny 0.002002
+      Syntax::Operator::Equ 0
+      Text::ParseWords 0
+      Types::Standard 1.016003
+      YAML::PP 0
+      autovivification 0
+      builtin::compat 0.003003
+      experimental 0.026
+      if 0
+      namespace::clean 0
+      perl 5.020000
+      stable 0.031
+      strictures 2
   JSON-Validator-5.15
     pathname: J/JH/JHTHORSEN/JSON-Validator-5.15.tar.gz
     provides:
@@ -4115,6 +4175,15 @@ DISTRIBUTIONS
       Moo 2.004000
       Moo::Role 0
       perl 5.008
+  MooX-TypeTiny-0.002003
+    pathname: H/HA/HAARG/MooX-TypeTiny-0.002003.tar.gz
+    provides:
+      MooX::TypeTiny 0.002003
+      MooX::TypeTiny::Role::GenerateAccessor undef
+    requirements:
+      ExtUtils::MakeMaker 0
+      Moo 2.004
+      Type::Tiny 1.008
   MooX-Types-MooseLike-0.29
     pathname: M/MA/MATEU/MooX-Types-MooseLike-0.29.tar.gz
     provides:
@@ -6674,6 +6743,28 @@ DISTRIBUTIONS
     requirements:
       Call::Context 0
       ExtUtils::MakeMaker 0
+  Syntax-Keyword-Try-0.31
+    pathname: P/PE/PEVANS/Syntax-Keyword-Try-0.31.tar.gz
+    provides:
+      Syntax::Keyword::Try 0.31
+      Syntax::Keyword::Try::Deparse 0.31
+    requirements:
+      ExtUtils::CBuilder 0
+      Module::Build 0.4004
+      XS::Parse::Keyword 0.35
+      XS::Parse::Keyword::Builder 0.35
+      perl 5.014
+  Syntax-Operator-Equ-0.11
+    pathname: P/PE/PEVANS/Syntax-Operator-Equ-0.11.tar.gz
+    provides:
+      Syntax::Operator::Eqr 0.11
+      Syntax::Operator::Equ 0.11
+    requirements:
+      ExtUtils::CBuilder 0
+      Module::Build 0.4004
+      XS::Parse::Infix::Builder 0.44
+      meta 0.003_002
+      perl 5.014
   TOML-Tiny-0.20
     pathname: O/OA/OALDERS/TOML-Tiny-0.20.tar.gz
     provides:
@@ -7848,6 +7939,20 @@ DISTRIBUTIONS
       Test::More 0
       XML::Parser 2.23
       perl 5.010001
+  XS-Parse-Keyword-0.51
+    pathname: P/PE/PEVANS/XS-Parse-Keyword-0.51.tar.gz
+    provides:
+      XS::Parse::Infix 0.51
+      XS::Parse::Infix::Builder 0.51
+      XS::Parse::Keyword 0.51
+      XS::Parse::Keyword::Builder 0.51
+    requirements:
+      ExtUtils::CBuilder 0
+      ExtUtils::CChecker 0.11
+      ExtUtils::ParseXS 3.16
+      File::ShareDir 1.00
+      Module::Build 0.4004
+      perl 5.014
   XSLoader-0.24
     pathname: S/SA/SAPER/XSLoader-0.24.tar.gz
     provides:
@@ -7962,6 +8067,18 @@ DISTRIBUTIONS
       perl 5.008000
       strict 0
       warnings 0
+  autovivification-0.18
+    pathname: V/VP/VPIT/autovivification-0.18.tar.gz
+    provides:
+      autovivification 0.18
+    requirements:
+      Config 0
+      Exporter 0
+      ExtUtils::MakeMaker 0
+      POSIX 0
+      Test::More 0
+      XSLoader 0
+      perl 5.008003
   bareword-filehandles-0.007
     pathname: I/IL/ILMARI/bareword-filehandles-0.007.tar.gz
     provides:
@@ -7976,12 +8093,31 @@ DISTRIBUTIONS
       perl 5.008001
       strict 0
       warnings 0
+  builtin-compat-0.003003
+    pathname: H/HA/HAARG/builtin-compat-0.003003.tar.gz
+    provides:
+      builtin::compat 0.003003
+    requirements:
+      ExtUtils::MakeMaker 0
+      Scalar::Util 1.36
+      namespace::clean 0
   common-sense-3.75
     pathname: M/ML/MLEHMANN/common-sense-3.75.tar.gz
     provides:
       common::sense 3.75
     requirements:
       ExtUtils::MakeMaker 0
+  experimental-0.036
+    pathname: L/LE/LEONT/experimental-0.036.tar.gz
+    provides:
+      experimental 0.036
+      stable 0.036
+    requirements:
+      Carp 0
+      ExtUtils::MakeMaker 0
+      strict 0
+      version 0
+      warnings 0
   indirect-0.39
     pathname: V/VP/VPIT/indirect-0.39.tar.gz
     provides:
@@ -8105,6 +8241,14 @@ DISTRIBUTIONS
       perl 5.008001
       strict 0
       warnings 0
+  meta-0.015
+    pathname: P/PE/PEVANS/meta-0.015.tar.gz
+    provides:
+      meta 0.015
+    requirements:
+      ExtUtils::CBuilder 0
+      Module::Build 0.4004
+      perl 5.014
   multidimensional-0.014
     pathname: I/IL/ILMARI/multidimensional-0.014.tar.gz
     provides:
