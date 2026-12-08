@@ -3,14 +3,12 @@ package MetaCPAN::Script::BusFactor;
 use Moose;
 use namespace::autoclean;
 
-use Cpanel::JSON::XS     qw( decode_json );
-use JSON::Schema::Modern ();
-use Log::Contextual      qw( :log :dlog );
-use MetaCPAN::ESConfig   qw( es_doc_path );
-use MetaCPAN::Types      qw( Int Uri );
-use Try::Tiny            qw( catch try );
+use Log::Contextual qw( :log );
+use MetaCPAN::Types qw( Uri );
 
 with 'MetaCPAN::Role::Script', 'MooseX::Getopt';
+
+with 'MetaCPAN::Script::Role::DistributionFeed';
 
 has bus_factor_url => (
     is       => 'ro',
@@ -19,12 +17,6 @@ has bus_factor_url => (
     required => 1,
     default  =>
         'https://metacpan.github.io/metacpan-bus-factor/bus_factor.json.gz',
-);
-
-has max_feed_size => (
-    is      => 'ro',
-    isa     => Int,
-    default => 200 * 1024 * 1024,
 );
 
 my $FEED_SCHEMA = {
@@ -46,15 +38,7 @@ sub run {
 sub index_bus_factor_data {
     my ( $self, $data ) = @_;
 
-    my $result = JSON::Schema::Modern->new(
-        specification_version => 'draft2020-12',
-        short_circuit         => 1,
-    )->evaluate( $data, $FEED_SCHEMA );
-    $self->handle_error(
-        'Bus factor feed does not match schema: '
-            . join( '; ', $result->errors ),
-        1
-    ) unless $result->valid;
+    $self->check_feed( 'Bus factor', $data, $FEED_SCHEMA );
 
     my @dists = sort keys %{$data};
     log_info { scalar(@dists) . ' distributions decoded' };
@@ -68,89 +52,19 @@ sub index_bus_factor_data {
     $self->handle_error( 'Bus factor feed has no bus_factor entries', 1 )
         unless @with_bus_factor;
 
-    my ( $successes, $unknown, $failures ) = ( 0, 0, 0 );
-    my $bulk = $self->es->bulk_helper(
-        es_doc_path('distribution'),
-        on_success => sub { $successes++ },
-        on_error   => sub {
-            my ( $action, $result ) = @_;
-
-            if ( ( $result->{error}{type} // '' ) eq
-                'document_missing_exception' )
-            {
-                $unknown++;
-                log_debug {
-                    "Bus factor for unknown distribution $result->{_id}"
-                };
-                return;
-            }
-            $failures++;
-            Dlog_error {"Bus factor bulk error [$action]: $_"} $result;
-        },
+    $self->update_distributions(
+        'Bus factor',
+        {
+            map {
+                $_ => { river => { bus_factor => $data->{$_}{bus_factor} } }
+            } @with_bus_factor
+        }
     );
-
-    for my $dist (@with_bus_factor) {
-        $bulk->update( {
-            id  => $dist,
-            doc => { river => { bus_factor => $data->{$dist}{bus_factor} } },
-        } );
-    }
-    $bulk->flush;
-
-    log_info {
-        "$successes bus factor updates succeeded, "
-            . "$unknown unknown distributions skipped, $failures failed"
-    };
-    $self->handle_error( "Bus factor updates failed: $failures", 1 )
-        if $failures;
 }
 
 sub retrieve_bus_factor_data {
     my $self = shift;
-
-    $self->ua->max_size( $self->max_feed_size );
-    log_info { 'Fetching bus factor feed ' . $self->bus_factor_url };
-    my $resp = $self->ua->get( $self->bus_factor_url );
-
-    $self->handle_error( $resp->status_line, 1 ) unless $resp->is_success;
-
-    if ( my $aborted = $resp->header('Client-Aborted') ) {
-        $self->handle_error(
-            $aborted eq 'max_size'
-            ? 'Bus factor feed is larger than '
-                . $self->max_feed_size
-                . ' bytes'
-            : 'Bus factor feed download aborted: '
-                . ( $resp->header('X-Died') // $aborted ),
-            1
-        );
-    }
-
-    # Fix up headers so that HTTP::Message::decoded_content knows to
-    # decompress, since .json.gz is served as gzip type rather than
-    # json encoded with gzip
-    if ( ( $resp->header('Content-Type') // '' )
-        =~ m{^application/(x-)?gzip$} )
-    {
-        $resp->header( 'Content-Type'     => 'application/json' );
-        $resp->header( 'Content-Encoding' => 'gzip' );
-    }
-
-    my $ce = $resp->header('Content-Encoding') // '';
-    $self->handle_error(
-        "Bus factor feed has unsupported Content-Encoding '$ce'", 1 )
-        unless $ce =~ m{\A\s*(?:identity|none|x-gzip|gzip)?\s*\z}i;
-
-    my $content = $resp->decoded_content(
-        max_body_size => $self->max_feed_size,
-        raise_error   => 1,
-    );
-    log_info { 'Bus factor feed decoded length: ' . length($content) };
-
-    return try { decode_json($content) }
-    catch {
-        $self->handle_error( "Bus factor feed is not valid JSON: $_", 1 );
-    };
+    return $self->fetch_feed( 'Bus factor', $self->bus_factor_url );
 }
 
 __PACKAGE__->meta->make_immutable;
@@ -181,8 +95,10 @@ The run fails, writing nothing, if the feed is not valid JSON, is not a JSON
 object of JSON objects, has a C<bus_factor> that is not a non-negative
 integer, or has no C<bus_factor> entries. A null C<bus_factor> fails the run
 too: the upstream generator always writes an integer, so null means a broken
-feed. The run also fails if any update fails; updates that succeeded remain
-written.
+feed. It also fails on a non-2xx response, a truncated download or an
+unsupported C<Content-Encoding>. The run also fails if any update fails, or
+if no indexed distribution matched; updates that succeeded remain written.
+Update counts are logged.
 
 This can then be accessed here:
 
