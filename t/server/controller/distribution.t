@@ -53,14 +53,14 @@ my @tests = (
         }
     ],
     [
-        '/distribution/Scalar-List-Utils' => {
+        '/distribution/Binary-Data' => {
             code          => 200,
             cache_control => 'private',
             surrogate_key =>
                 'content_type=application/json content_type=application',
             surrogate_control => undef,
             content           => {
-                name  => 'Scalar-List-Utils',
+                name  => 'Binary-Data',
                 river => {
                     bus_factor => 5,
                 },
