@@ -184,11 +184,7 @@ sub run {
 
     log_info { scalar @files, " archives found" } if ( @files > 1 );
 
-    # build here before we fork
-
-    # Going to purge everything as not sure about the 'skip' or fork
-    # logic - feel free to clean up so the CP::DistInfo isn't
-    my @module_to_purge_dists = map { CPAN::DistnameInfo->new($_) } @files;
+    my @module_to_purge_dists;
 
     $self->cpan_file_map if ( $self->detect_backpan );
     $self->perms;
@@ -250,6 +246,8 @@ sub run {
 
         }
         else {
+            push @module_to_purge_dists, $d;
+
             try { $self->import_archive($file) }
             catch {
                 $self->handle_error("$file $_[0]");
