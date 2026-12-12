@@ -9,8 +9,14 @@ use Test::More;
 
 sub cpan_meta {
     CPAN::Meta->new( {
-        name    => 'who-cares',
-        version => 0,
+        name     => 'who-cares',
+        version  => 0,
+        no_index => {
+
+            # normal indexing process will set these
+            directory =>
+                [qw[t xt inc local perl5 fatlib example blib examples eg]],
+        },
     } );
 }
 
@@ -227,7 +233,7 @@ END
     is( $file->abstract,
         'An object containing information about how to get access to teh Moby databases, resources, etc. from the mobycentral.config file'
     );
-    is( $file->documentation, 'MOBY::Config' );
+    is( $file->documentation, 'MOBY::Config.pm' );
     is( $file->level,         2 );
     test_attributes $file, {
         sloc      => 1,
