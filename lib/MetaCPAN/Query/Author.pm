@@ -50,6 +50,37 @@ sub by_user {
     };
 }
 
+sub by_email {
+    my ( $self, $emails ) = @_;
+    $emails = [$emails] unless is_arrayref($emails);
+
+    my @pause_ids = map uc, map /\A(.*)\@cpan\.org\z/i, @$emails;
+    @$emails = grep !/\@cpan\.org\z/i, @$emails;
+
+    my $authors = $self->es->search(
+        es_doc_path('author'),
+        body => {
+            query => {
+                bool => {
+                    should => [
+                        { terms => { email   => $emails } },
+                        { terms => { pauseid => \@pause_ids } },
+                    ],
+                },
+            },
+            size => 500,
+        }
+    );
+
+    my @authors = map $_->{_source}, @{ $authors->{hits}{hits} };
+
+    return {
+        authors => \@authors,
+        took    => $authors->{took},
+        total   => hit_total($authors),
+    };
+}
+
 sub search {
     my ( $self, $query, $from ) = @_;
 
