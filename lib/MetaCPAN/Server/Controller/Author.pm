@@ -59,4 +59,10 @@ sub by_prefix : Path('by_prefix') : Args(1) {
     );
 }
 
+sub by_email : Path('by_email') : Args(0) {
+    my ( $self, $c ) = @_;
+    $c->stash_or_detach(
+        $c->model('ESQuery')->author->by_email( $c->read_param('email') ) );
+}
+
 1;
