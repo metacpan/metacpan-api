@@ -1,32 +1,29 @@
 {
-   "Scalar-List-Utils": {
+   "Binary-Data": {
       "active_maintainers": [
-         "PEVANS"
+         "BORISNAT"
       ],
       "bus_factor": 5,
       "inactive_maintainers": [],
-      "is_dual_life": true,
-      "owner": "PEVANS"
+      "is_dual_life": false,
+      "owner": "BORISNAT"
    },
-   "System-Command": {
+   "Devel-GoFaster": {
       "active_maintainers": [
-         "BOOK",
-         "DOLMEN"
+         "LOCAL"
       ],
       "bus_factor": 2,
       "inactive_maintainers": [],
       "is_dual_life": false,
-      "owner": "BOOK"
+      "owner": "LOCAL"
    },
-   "Text-Markdown": {
+   "Pod-Examples": {
       "active_maintainers": [
-         "BOBTFISH"
+         "RWSTAUNER"
       ],
       "bus_factor": 1,
-      "inactive_maintainers": [
-         "CHAD"
-      ],
+      "inactive_maintainers": [],
       "is_dual_life": false,
-      "owner": "BOBTFISH"
+      "owner": "RWSTAUNER"
    }
 }

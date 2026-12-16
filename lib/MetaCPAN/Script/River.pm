@@ -3,13 +3,12 @@ package MetaCPAN::Script::River;
 use Moose;
 use namespace::autoclean;
 
-use Cpanel::JSON::XS   qw( decode_json );
-use Log::Contextual    qw( :log :dlog );
-use MetaCPAN::ESConfig qw( es_doc_path );
-use MetaCPAN::Types    qw( Uri );
-use MetaCPAN::Util     qw( true false );
+use MetaCPAN::Types qw( Uri );
+use MetaCPAN::Util  qw( false );
 
 with 'MetaCPAN::Role::Script', 'MooseX::Getopt';
+
+with 'MetaCPAN::Script::Role::DistributionFeed';
 
 has river_url => (
     is       => 'ro',
@@ -19,10 +18,25 @@ has river_url => (
     default  => 'https://metacpan.github.io/metacpan-river/river.json.gz',
 );
 
+my $COUNT       = { type => 'integer', minimum => 0 };
+my $FEED_SCHEMA = {
+    type                 => 'object',
+    additionalProperties => {
+        type       => 'object',
+        properties => {
+            total     => $COUNT,
+            immediate => $COUNT,
+            bucket    => $COUNT,
+        },
+        required             => [qw( total immediate bucket )],
+        additionalProperties => false,
+    },
+};
+
 sub run {
-    my $self      = shift;
-    my $summaries = $self->retrieve_river_summaries;
-    $self->index_river_summaries($summaries);
+    my $self = shift;
+    $self->index_river_summaries(
+        $self->fetch_feed( 'River', $self->river_url ) );
 
     return 1;
 }
@@ -30,39 +44,13 @@ sub run {
 sub index_river_summaries {
     my ( $self, $summaries ) = @_;
 
-    my $bulk = $self->es->bulk_helper( es_doc_path('distribution') );
+    $self->check_feed( 'River', $summaries, $FEED_SCHEMA );
 
-    for my $dist ( sort keys %{$summaries} ) {
-        my $summary = $summaries->{$dist};
+    $self->handle_error( 'River feed has no entries', 1 )
+        unless %{$summaries};
 
-        $bulk->update( {
-            id  => $dist,
-            doc => {
-                name  => $dist,
-                river => $summary,
-            },
-            doc_as_upsert => true,
-        } );
-    }
-    $bulk->flush;
-}
-
-sub retrieve_river_summaries {
-    my $self = shift;
-
-    my $resp = $self->ua->get( $self->river_url );
-
-    $self->handle_error( $resp->status_line ) unless $resp->is_success;
-
-    # Fix up headers so that HTTP::Message::decoded_content knows to
-    # decompress, since .json.gz is served as gzip type rather than
-    # json encoded with gzip
-    if ( $resp->header('Content-Type') =~ m{^application/(x-)?gzip$} ) {
-        $resp->header( 'Content-Type'     => 'application/json' );
-        $resp->header( 'Content-Encoding' => 'gzip' );
-    }
-
-    return decode_json( $resp->decoded_content );
+    $self->update_distributions( 'River',
+        { map { $_ => { river => $summaries->{$_} } } keys %{$summaries} } );
 }
 
 __PACKAGE__->meta->make_immutable;
@@ -80,10 +68,22 @@ __PACKAGE__->meta->make_immutable;
 Retrieves the CPAN river data from its source and
 updates our ES information.
 
+The feed is rejected if it, or its decompressed content, exceeds
+C<--max_feed_size> bytes.
+
+Only distributions already in the index are updated; names that are not
+are skipped and counted.
+
+The run fails, writing nothing, if the feed is not valid JSON, is empty, or
+is not a JSON object whose entries each hold exactly the non-negative
+integers C<total>, C<immediate> and C<bucket>. It also fails on a non-2xx
+response, a truncated download or an unsupported C<Content-Encoding>. The
+run also fails if any update fails, or if no indexed distribution matched;
+updates that succeeded remain written. Update counts are logged.
+
 This can then be accessed here:
 
 http://fastapi.metacpan.org/v1/distribution/Moose
 http://fastapi.metacpan.org/v1/distribution/HTTP-BrowserDetect
 
 =cut
-

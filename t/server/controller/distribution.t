@@ -53,14 +53,14 @@ my @tests = (
         }
     ],
     [
-        '/distribution/Scalar-List-Utils' => {
+        '/distribution/Binary-Data' => {
             code          => 200,
             cache_control => 'private',
             surrogate_key =>
                 'content_type=application/json content_type=application',
             surrogate_control => undef,
             content           => {
-                name  => 'Scalar-List-Utils',
+                name  => 'Binary-Data',
                 river => {
                     bus_factor => 5,
                 },
@@ -68,14 +68,14 @@ my @tests = (
         }
     ],
     [
-        '/distribution/System-Command' => {
+        '/distribution/Devel-GoFaster' => {
             code          => 200,
             cache_control => 'private',
             surrogate_key =>
                 'content_type=application/json content_type=application',
             surrogate_control => undef,
             content           => {
-                name  => 'System-Command',
+                name  => 'Devel-GoFaster',
                 river => {
                     total      => 92,
                     immediate  => 4,
@@ -86,14 +86,14 @@ my @tests = (
         }
     ],
     [
-        '/distribution/Text-Markdown' => {
+        '/distribution/Pod-Examples' => {
             code          => 200,
             cache_control => 'private',
             surrogate_key =>
                 'content_type=application/json content_type=application',
             surrogate_control => undef,
             content           => {
-                name    => 'Text-Markdown',
+                name    => 'Pod-Examples',
                 'river' => {
                     total      => 92,
                     immediate  => 56,
