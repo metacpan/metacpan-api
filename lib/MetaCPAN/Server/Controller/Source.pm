@@ -30,9 +30,11 @@ sub get : Chained('index') : PathPart('') : Args {
     my $file = $c->model('Source')->path( $author, $release, @path )
         or $c->detach( '/not_found', [] );
     if ( $file->is_dir ) {
-        my $req_path = $c->req->path;
+        my $uri      = $c->req->uri;
+        my $req_path = $uri->path;
         if ( $req_path !~ m{/\z} ) {
-            $c->res->redirect( $c->req->uri . '/', 301 );
+            $uri->path( $uri->path . '/' );
+            $c->res->redirect( $uri->as_string, 301 );
             $c->detach;
         }
         my $path = '/source/' . join( '/', $author, $release, @path );
