@@ -6045,6 +6045,13 @@ DISTRIBUTIONS
       Test::More 0
       parent 0
       perl 5.008001
+  Plack-Middleware-ReverseProxyPath-0.04
+    pathname: B/BO/BOWMANBS/Plack-Middleware-ReverseProxyPath-0.04.tar.gz
+    provides:
+      Plack::Middleware::ReverseProxyPath 0.04
+    requirements:
+      ExtUtils::MakeMaker 6.30
+      Plack::Middleware 0
   Plack-Middleware-Session-0.36
     pathname: M/MI/MIYAGAWA/Plack-Middleware-Session-0.36.tar.gz
     provides:
