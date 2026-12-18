@@ -110,6 +110,7 @@ requires 'PerlIO::gzip';
 requires 'Plack', '1.0048';
 requires 'Plack::App::Directory';
 requires 'Plack::Middleware::ReverseProxy';
+requires 'Plack::Middleware::ReverseProxyPath';
 requires 'Plack::Middleware::Session';
 requires 'Plack::Session::Store';
 requires 'Pod::Markdown', '3.300';
