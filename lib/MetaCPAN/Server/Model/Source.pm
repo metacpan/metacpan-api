@@ -89,16 +89,28 @@ sub ACCEPT_CONTEXT {
 
 sub path {
     my ( $self, $pauseid, $distvname, @file ) = @_;
+
+    return undef
+        if !_is_plain_name($pauseid) || !_is_plain_name($distvname);
+
+    return undef
+        if grep { !defined || !length } @file;
+
+    # A part may still contain a slash, so check each path segment.
+    return undef
+        if grep { /\0/ || $_ eq '..' } map { split m{/}, $_ } @file;
+
     my $base        = $self->source_dir;
     my $source_base = Path::Tiny::path( $base, $pauseid, $distvname );
-    my $source      = $source_base->child( $distvname, @file );
-    return $source
+    my $release_dir = $source_base->child($distvname);
+    my $source      = $release_dir->child(@file);
+    return _within( $source_base, $distvname, $source )
         if -e $source;
 
     # if the directory exists, we already extracted the archive, so if the
     # file didn't exist, we can stop here
     return undef
-        if -e $source_base->child($distvname);
+        if -e $release_dir;
 
     my $release_data
         = $self->es_query->release->by_author_and_name( $pauseid, $distvname )
@@ -133,7 +145,30 @@ sub path {
     return undef
         if !-e $source;
 
-    return $source;
+    return _within( $source_base, $distvname, $source );
+}
+
+# An author or release name is a single, non-empty path segment.
+sub _is_plain_name {
+    my ($name) = @_;
+    return
+           defined $name
+        && length $name
+        && $name ne '.'
+        && $name ne '..'
+        && $name !~ m{[/\0]};
+}
+
+# Return $path if it resolves to the directory $name in $base or to something
+# below it. Resolving follows symlinks, so a link pointing outside of that
+# directory is refused. $base is a directory we created ourselves, while the
+# directory in it comes from the archive, so $name is not resolved on its own.
+sub _within {
+    my ( $base, $name, $path ) = @_;
+    my ( $real_base, $real_path )
+        = eval { ( $base->realpath, $path->realpath ) }
+        or return undef;
+    return $real_base->child($name)->subsumes($real_path) ? $path : undef;
 }
 
 # Archive::Libarchive::Extract doesn't allow setting the options for writing
@@ -184,7 +219,7 @@ sub extract_in {
     my @children = $temp->children;
 
     my $extract_dir;
-    if ( @children == 1 && -d $children[0] ) {
+    if ( @children == 1 && !-l $children[0] && -d $children[0] ) {
         $extract_dir = $children[0];
     }
     else {
