@@ -2,9 +2,11 @@ use strict;
 use warnings;
 use lib 't/lib';
 
-use Cpanel::JSON::XS       ();
-use MetaCPAN::Server::Test qw( app GET test_psgi );
-use MetaCPAN::TestHelpers  qw( test_cache_headers );
+use Cpanel::JSON::XS         ();
+use MetaCPAN::Server::Config ();
+use MetaCPAN::Server::Test   qw( app GET test_psgi );
+use MetaCPAN::TestHelpers    qw( test_cache_headers );
+use Path::Tiny               qw( path );
 use Test::More;
 
 my %tests = (
@@ -220,6 +222,103 @@ test_psgi app, sub {
             );
         }
     }
+};
+
+subtest 'paths stay inside the release' => sub {
+    test_psgi app, sub {
+        my $cb   = shift;
+        my $code = sub { $cb->( GET $_[0] )->code };
+
+        # make sure the release has been extracted
+        is( $code->('/source/DOY/Moose-0.01/Changes'), 200, 'plain file' );
+
+        for my $dots ( '..', '%2E%2E', '%252E%252E' ) {
+            is( $code->("/source/$dots/$dots/"),
+                404, "parent dir as author and release ($dots)" );
+            is( $code->("/source/DOY/$dots/"),
+                404, "parent dir as release ($dots)" );
+            is( $code->("/source/DOY/Moose-0.01/$dots/$dots/$dots/"),
+                404, "parent dir in file path ($dots)" );
+            is( $code->("/source/DOY/Moose-0.01/lib%2F$dots%2F$dots"),
+                404, "parent dir inside one path part ($dots)" );
+        }
+
+        is( $code->('/source/DOY/Moose-0.01/lib/../Changes'),
+            404, 'parent dir in file path that stays in the release' );
+        is( $code->('/source/DOY/Moose-0.01//Changes'),
+            404, 'empty part in file path' );
+        is( $code->('/diff/release/DOY/Moose-0.01/DOY/..'),
+            404, 'diff with parent dir as release' );
+
+        my $model = MetaCPAN::Server->model('Source');
+        ok( $model->path( 'DOY', 'Moose-0.01', 'lib/Moose.pm' ),
+            'path with a slash in one part' );
+        my %refused = (
+            'parent dir inside one part' => [ 'DOY', 'Moose-0.01', 'lib/..' ],
+            'null byte in file path'     => [ 'DOY', 'Moose-0.01', "lib\0" ],
+            'parent dir as author'   => [ '..',  'Moose-0.01', 'Changes' ],
+            'current dir as author'  => [ '.',   'Moose-0.01', 'Changes' ],
+            'empty author'           => [ q{},   'Moose-0.01', 'Changes' ],
+            'current dir as release' => [ 'DOY', '.',          'Changes' ],
+            'slash in release'       => [ 'DOY', 'Moose-0.01/lib' ],
+            'null byte in release'   => [ 'DOY', "Moose-0.01\0" ],
+        );
+        is( $model->path( @{ $refused{$_} } ), undef, $_ )
+            for sort keys %refused;
+
+        my $source_dir
+            = path( MetaCPAN::Server::Config::config()->{source_dir} );
+        my $release_dir = $source_dir->child(qw( DOY Moose-0.01 Moose-0.01 ));
+        my $outside_file = Path::Tiny->tempfile;
+        $outside_file->spew("not part of the release\n");
+        my $outside_dir = Path::Tiny->tempdir;
+        $outside_dir->child('Changes')->spew("not part of the release\n");
+
+        # shares a name prefix with the release directory
+        my $sibling_dir = $release_dir->sibling('Moose-0.01-extra');
+
+        # a release whose directory is itself a link
+        my $linked_base = $source_dir->child(qw( DOY Linked-0.01 ));
+
+        my %links = (
+            'link-inside'      => 'Changes',
+            'link-outside'     => $outside_file->stringify,
+            'link-outside-dir' => $outside_dir->stringify,
+            'link-sibling'     => '../Moose-0.01-extra',
+            'link-up'          => '../..',
+        );
+        my $cleanup = sub {
+            $release_dir->child($_)->remove for keys %links;
+            $_->remove_tree for $sibling_dir, $linked_base;
+        };
+        $cleanup->();
+
+        $sibling_dir->mkpath;
+        $linked_base->mkpath;
+        symlink $outside_dir, $linked_base->child('Linked-0.01')
+            or die "symlink Linked-0.01: $!";
+        for my $name ( sort keys %links ) {
+            symlink $links{$name}, $release_dir->child($name)
+                or die "symlink $name: $!";
+        }
+
+        is( $code->('/source/DOY/Moose-0.01/link-inside'),
+            200, 'symlink to a file in the release' );
+        is( $code->('/source/DOY/Moose-0.01/link-outside'),
+            404, 'symlink to a file outside of the release' );
+        is( $code->('/source/DOY/Moose-0.01/link-outside-dir/'),
+            404, 'symlink to a directory outside of the release' );
+        is( $code->('/source/DOY/Moose-0.01/link-sibling/'),
+            404, 'symlink to a directory next to the release' );
+        is( $code->('/source/DOY/Moose-0.01/link-up/'),
+            404, 'symlink to a parent directory' );
+        is( $code->('/source/DOY/Linked-0.01/Changes'),
+            404, 'file in a release directory that is a symlink' );
+        is( $code->('/source/DOY/Linked-0.01/'),
+            404, 'release directory that is a symlink' );
+
+        $cleanup->();
+    };
 };
 
 done_testing;

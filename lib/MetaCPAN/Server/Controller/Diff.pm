@@ -74,9 +74,14 @@ sub file : Chained('index') : PathPart('file') : Args(2) {
 sub _do_diff {
     my ( $self, $c, $source, $target, $include_raw ) = @_;
 
+    my ( $source_path, $target_path )
+        = map { scalar $c->model('Source')->path(@$_) } $source, $target;
+    $c->detach('/not_found')
+        if !defined $source_path || !defined $target_path;
+
     my $diff = MetaCPAN::Server::Diff->new(
-        source => scalar $c->model('Source')->path(@$source),
-        target => scalar $c->model('Source')->path(@$target),
+        source => $source_path,
+        target => $target_path,
 
         # use same dir prefix as source and target
         relative => scalar $c->model('Source')->source_dir,
