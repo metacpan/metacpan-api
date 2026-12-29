@@ -286,8 +286,8 @@ sub _check_compound_query {
         for map { _list($_) }
         grep {defined} delete @rest{ @{ $known->{queries} } };
 
-    if ( $type eq 'function_score' && defined $rest{functions} ) {
-        for my $function ( _list( delete $rest{functions} ) ) {
+    if ( $type eq 'function_score' ) {
+        for my $function ( grep {defined} _list( delete $rest{functions} ) ) {
             _reject('functions') if !is_hashref($function);
             my %function = %$function;
             _check_query( delete $function{filter} )
@@ -296,8 +296,10 @@ sub _check_compound_query {
         }
     }
 
-    if ( $type eq 'nested' && defined $rest{inner_hits} ) {
-        _check_keys( delete $rest{inner_hits}, \%INNER_HITS, 'inner_hits' );
+    if ( $type eq 'nested' ) {
+        my $inner_hits = delete $rest{inner_hits};
+        _check_keys( $inner_hits, \%INNER_HITS, 'inner_hits' )
+            if defined $inner_hits;
     }
 
     _check_known_options( \%rest, $known->{options} );

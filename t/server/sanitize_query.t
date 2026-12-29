@@ -128,11 +128,49 @@ test_psgi app, sub {
                     or diag $res->content;
                 my $json = decode_json_ok($res);
 
-                # there "q" replaces the query
-                $check{$desc}->( $json, $name )
-                    if $req->uri->path ne q{/author};
+                # there "q" replaces the query, and the rest still applies
+                if ( $req->uri->path ne q{/author} ) {
+                    $check{$desc}->( $json, $name );
+                }
+                elsif ( $desc eq 'bool' ) {
+                    is $json->{aggregations}{doy}{doc_count}, 1,
+                        "$name runs the filter aggregation";
+                }
+                else {
+                    is_deeply $json->{hits}{hits}, [],
+                        "$name applies the size";
+                }
             }
         );
+    }
+
+    my $res = $cb->(
+        POST uri( '/author/_search', source => '{"size":2}' ),
+        Content => '{"size":1}'
+    );
+    is scalar @{ decode_json_ok($res)->{hits}{hits} }, 1,
+        'request body is used in preference to source';
+
+    $res = $cb->( POST '/author/_search', Content => '["query"]' );
+    is $res->code, 400, 'body that is not an object is a bad request';
+    is_deeply decode_json_ok($res),
+        { message => 'search body must be a JSON object' }, 'and says so';
+
+    {
+        no warnings 'redefine';
+        local *MetaCPAN::Server::QuerySanitizer::_scan_hash_tree
+            = sub { die "boom\n" };
+        for my $req (
+            POST( '/author/_search', Content => '{"size":1}' ),
+            GET( uri( '/author/_search', source => '{"size":1}' ) ),
+        ) {
+            my $name = join q{ }, $req->method, 'when the check fails';
+            my $res  = $cb->($req);
+            is $res->code, 500, "$name is an error";
+            is_deeply decode_json_ok($res),
+                { message => 'unable to check the search body' },
+                "$name does not search";
+        }
     }
 
     my %bad_source = (
@@ -148,7 +186,7 @@ test_psgi app, sub {
             "and says so when $desc";
     }
 
-    my $res = $cb->( GET '/author/_search?source=' );
+    $res = $cb->( GET '/author/_search?source=' );
     is $res->code, 200, 'empty source is ignored' or diag $res->content;
 
     $res = $cb->( GET uri( '/author/_search', source => '{"size":5001}' ) );
@@ -166,10 +204,20 @@ test_psgi app, sub {
 
     $res = $cb->( GET uri(
         '/author/_search',
-        source => qq[{"query":{"match":{"name":"J\xc3\xa9sse"}}}]
+        source => encode_json( {
+            size => 0,
+            aggs => {
+                ids => {
+                    terms => { field => 'pauseid' },
+                    meta  => { text  => "J\x{e9}sse" },
+                }
+            },
+        } )
     ) );
     is $res->code, 200, 'source may hold non-ASCII text'
         or diag $res->content;
+    is decode_json_ok($res)->{aggregations}{ids}{meta}{text}, "J\x{e9}sse",
+        'and it is decoded as text';
 };
 
 # the body, or the "source" parameter in its place, with any request method
@@ -385,6 +433,46 @@ my @rejected = (
     ],
 );
 
+# names that are refused in any options
+push @rejected,
+    map { [ $_ => { highlight => { $_ => {} } } ] }
+    qw( inner_hits more_like_this must must_not percolate should
+    target_index wrapper queries filter filters );
+
+# options are checked wherever they are taken
+push @rejected,
+    map { [ index => $_ ] } (
+    { aggs  => { a => { terms => { field => { index => 'x' } } } } },
+    { query => { function_score => { gauss => { index => 'x' } } } },
+    {
+        query => {
+            function_score =>
+                { functions => [ { gauss => { index => 'x' } } ] }
+        }
+    },
+    { collapse => { field => { index => 'x' } } },
+    {
+        aggs => {
+            a => { filters => { filters => [], x => { index => 1 } } }
+        }
+    },
+    { sort => [ { date => { x      => { index => 1 } } } ] },
+    { sort => [ { date => { nested => { x     => { index => 1 } } } } ] },
+    );
+
+# values of the wrong shape
+push @rejected,
+    (
+    [ bool => { query => { bool => [] } } ],
+    [
+        functions => { query => { function_score => { functions => ['x'] } } }
+    ],
+    [ aggs  => { aggs  => [] } ],
+    [ aggs  => { aggs  => { a     => [] } } ],
+    [ terms => { query => { terms => [] } } ],
+    [ sort  => { sort  => [ ['date'] ] } ],
+    );
+
 for (@rejected) {
     my ( $param, $search ) = @$_;
     hash_key_rejected( $param, $search );
@@ -489,6 +577,91 @@ my @accepted = (
             listed => { filters => { filters => [ $term, $term ] } },
         },
     },
+    {
+        query => {
+            bool => {
+                must                 => $term,
+                _name                => 'a',
+                adjust_pure_negative => \1,
+                boost                => 1,
+                minimum_should_match => 1,
+            }
+        },
+        min_score           => 1,
+        timeout             => '1s',
+        terminate_after     => 10,
+        explain             => \1,
+        docvalue_fields     => ['date'],
+        stored_fields       => ['name'],
+        track_scores        => \1,
+        version             => \1,
+        seq_no_primary_term => \1,
+        sort                => 'date',
+    },
+    {
+        query => {
+            dis_max => {
+                queries     => [$term],
+                tie_breaker => 0.3,
+                boost       => 1,
+                _name       => 'a',
+            }
+        },
+        sort     => { date => 'desc' },
+        collapse => {
+            field      => 'author',
+            inner_hits => [ { name => 'a' }, { name => 'b' } ],
+        },
+    },
+    {
+        query => {
+            function_score => {
+                query        => $term,
+                functions    => undef,
+                score_mode   => 'sum',
+                boost_mode   => 'multiply',
+                max_boost    => 3,
+                min_score    => 1,
+                boost        => 1,
+                random_score => {},
+            }
+        },
+        sort => [ {
+            'module.name' => {
+                nested => {
+                    path   => 'module',
+                    nested => { path => 'module.x', filter => $term },
+                }
+            }
+        } ],
+    },
+    {
+        query => {
+            nested => {
+                path            => 'module',
+                query           => $term,
+                score_mode      => 'avg',
+                ignore_unmapped => \1,
+                inner_hits      => undef,
+            }
+        }
+    },
+);
+
+# every supported query and aggregation that takes plain options
+push @accepted, map { +{ query => { $_ => { field => 'x' } } } } qw(
+    combined_fields exists fuzzy geo_bounding_box geo_distance ids match
+    match_all match_bool_prefix match_none match_phrase match_phrase_prefix
+    multi_match prefix query_string range regexp simple_query_string term
+    wildcard
+);
+push @accepted, map { +{ aggs => { a => { $_ => { field => 'x' } } } } } qw(
+    auto_date_histogram avg avg_bucket bucket_sort cardinality composite
+    cumulative_sum date_histogram date_range derivative extended_stats
+    extended_stats_bucket global histogram max max_bucket min min_bucket
+    missing nested percentile_ranks percentiles percentiles_bucket range
+    rare_terms reverse_nested stats stats_bucket sum sum_bucket terms
+    value_count weighted_avg
 );
 
 for my $search (@accepted) {

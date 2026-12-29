@@ -125,13 +125,17 @@ sub search : Path('_search') : ActionClass('~Deserialize') {
 }
 
 # The search body is the request body or, without one, the JSON in the "source"
-# parameter. It is checked here, whatever the request method, because this is
-# where it is handed to Elasticsearch.
+# parameter. It is checked here and nowhere else, whatever the request method,
+# because this is where it is handed to Elasticsearch.
 sub _search_body {
     my ( $self, $c, $source ) = @_;
 
     my $body = $c->req->data;
-    if ( !$body && defined $source && length $source ) {
+    if ($body) {
+        $c->detach( '/bad_request', ['search body must be a JSON object'] )
+            if !is_hashref($body);
+    }
+    elsif ( defined $source && length $source ) {
 
         # a parameter given more than once is an array
         if ( !is_ref($source) ) {
