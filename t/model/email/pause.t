@@ -31,6 +31,13 @@ use Test::More;
 
 use MetaCPAN::Model::Email::PAUSE ();
 
+my $transport;
+{
+    my $new = Email::Sender::Transport::SMTP->can('new');
+    no warnings 'redefine';
+    *Email::Sender::Transport::SMTP::new = sub { $transport = $new->(@_) };
+}
+
 my $author = Author->new(
     name  => 'Olaf Alders',
     email => ['oalders@metacpan.org'],
@@ -52,6 +59,9 @@ note $email->_email_body;
 
 my @messages = Email::Sender::Simple->default_transport->deliveries;
 is( @messages, 1, '1 message sent' );
+
+isa_ok( $transport, 'Email::Sender::Transport::SMTP', 'transport' );
+ok( !$transport->debug, 'SMTP debug output is off' );
 
 done_testing();
 1;
