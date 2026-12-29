@@ -46,7 +46,6 @@ sub send {
 
     my $config    = $self->config->{smtp};
     my $transport = Email::Sender::Transport::SMTP->new( {
-        debug         => 1,
         host          => $config->{host},
         port          => $config->{port},
         sasl_username => $config->{username},
