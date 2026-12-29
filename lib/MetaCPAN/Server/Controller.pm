@@ -3,8 +3,13 @@ package MetaCPAN::Server::Controller;
 use Moose;
 use namespace::autoclean;
 
-use MetaCPAN::ESConfig qw( es_doc_path );
-use MetaCPAN::Util     qw( single_valued_arrayref_to_scalar simplify_total );
+use Cpanel::JSON::XS                 ();
+use MetaCPAN::ESConfig               qw( es_doc_path );
+use MetaCPAN::Server::QuerySanitizer ();
+use MetaCPAN::Util qw( single_valued_arrayref_to_scalar simplify_total );
+use Ref::Util      qw( is_hashref is_ref );
+use Scalar::Util   qw( blessed );
+use Try::Tiny      qw( catch try );
 
 BEGIN { extends 'Catalyst::Controller'; }
 
@@ -97,9 +102,10 @@ sub search : Path('_search') : ActionClass('~Deserialize') {
 
     # shallow copy
     my $params = { %{ $req->params } };
-    delete $params->{$_} for qw(type index body join);
+    delete $params->{$_} for qw(type index body join path);
+    my $body = $self->_search_body( $c, delete $params->{source} );
     {
-        my $size = $params->{size} || ( $req->data || {} )->{size};
+        my $size = $params->{size} || ( $body || {} )->{size};
         $c->detach( '/bad_request',
             [ "size parameter exceeds maximum of $MAX_SIZE", 416 ] )
             if ( $size && $size > $MAX_SIZE );
@@ -108,7 +114,7 @@ sub search : Path('_search') : ActionClass('~Deserialize') {
     eval {
         my $res = $self->model($c)->es->search( {
             es_doc_path( $self->type ),
-            body => $c->req->data || delete $params->{source},
+            body => $body,
             %$params,
         } );
         single_valued_arrayref_to_scalar( $_->{fields} )
@@ -117,6 +123,45 @@ sub search : Path('_search') : ActionClass('~Deserialize') {
         $c->stash($res);
         1;
     } or do { $self->internal_error( $c, $@ ) };
+}
+
+# The search body is the request body or, without one, the JSON in the "source"
+# parameter. It is checked here, whatever the request method, because this is
+# where it is handed to Elasticsearch.
+sub _search_body {
+    my ( $self, $c, $source ) = @_;
+
+    my $body = $c->req->data;
+    if ( !$body && defined $source && length $source ) {
+
+        # a parameter given more than once is an array
+        if ( !is_ref($source) ) {
+            $body = try { Cpanel::JSON::XS->new->decode($source) };
+        }
+        $c->detach( '/bad_request',
+            ['source parameter must be a JSON object'] )
+            if !is_hashref($body);
+    }
+    return if !$body;
+
+    # detach works by dying, so it is kept out of the try block
+    my $error;
+    try {
+        MetaCPAN::Server::QuerySanitizer->new( query => $body );
+    }
+    catch {
+        $error = $_ || 'unknown error';
+    };
+
+    if ($error) {
+        $c->detach( '/not_allowed', [ $error->message ] )
+            if blessed $error
+            && $error->isa('MetaCPAN::Server::QuerySanitizer::Error');
+        $c->log->error("search body check failed: $error");
+        $self->internal_error( $c, 'unable to check the search body' );
+    }
+
+    return $body;
 }
 
 sub not_found : Private {

@@ -1,7 +1,6 @@
 package Catalyst::Action::Deserialize::MetaCPANSanitizedJSON;
 
 use Moose;
-use Cpanel::JSON::XS                 ();
 use MetaCPAN::Server::QuerySanitizer ();
 use namespace::autoclean;
 use Try::Tiny qw( catch try );
@@ -25,35 +24,6 @@ around execute => sub {
                 $c->req->data(
                     MetaCPAN::Server::QuerySanitizer->new( query => $data, )
                         ->query );
-            }
-        }
-
-        foreach my $attr (qw( query_parameters parameters )) {
-
-            # there's probably a more appropriate place for this
-            # but it's the same concept and we can reuse the error handling
-            if ( my $params = $c->req->$attr ) {
-
-                # ES also accepts the content in the querystring
-                if ( exists $params->{source} ) {
-                    if ( my $source = delete $params->{source} ) {
-
-                   # NOTE: merge $controller->{json_options} if we ever use it
-                        my $json = Cpanel::JSON::XS->new->utf8;
-
-                        # if it decodes
-                        if ( try { $source = $json->decode($source); } ) {
-
-                            # clean it
-                            $source = MetaCPAN::Server::QuerySanitizer->new(
-                                query => $source, )->query;
-
-                            # update the $req
-                            $params->{source} = $json->encode($source);
-                            $c->req->$attr($params);
-                        }
-                    }
-                }
             }
         }
     }
