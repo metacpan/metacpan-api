@@ -8,7 +8,6 @@ use MetaCPAN::ESConfig               qw( es_doc_path );
 use MetaCPAN::Server::QuerySanitizer ();
 use MetaCPAN::Util qw( single_valued_arrayref_to_scalar simplify_total );
 use Ref::Util      qw( is_hashref is_ref );
-use Scalar::Util   qw( blessed );
 use Try::Tiny      qw( catch try );
 
 BEGIN { extends 'Catalyst::Controller'; }
