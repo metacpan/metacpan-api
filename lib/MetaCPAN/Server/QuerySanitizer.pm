@@ -287,7 +287,8 @@ sub _check_compound_query {
         grep {defined} delete @rest{ @{ $known->{queries} } };
 
     if ( $type eq 'function_score' ) {
-        for my $function ( grep {defined} _list( delete $rest{functions} ) ) {
+        my $functions = delete $rest{functions};
+        for my $function ( defined $functions ? _list($functions) : () ) {
             _reject('functions') if !is_hashref($function);
             my %function = %$function;
             _check_query( delete $function{filter} )

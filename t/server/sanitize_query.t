@@ -128,8 +128,10 @@ test_psgi app, sub {
                     or diag $res->content;
                 my $json = decode_json_ok($res);
 
-                # there "q" replaces the query, and the rest still applies
-                if ( $req->uri->path ne q{/author} ) {
+                # without a request body "q" replaces the query there, and
+                # the rest still applies
+                if ( $req->uri->path ne q{/author} || $req->method eq 'POST' )
+                {
                     $check{$desc}->( $json, $name );
                 }
                 elsif ( $desc eq 'bool' ) {
@@ -158,8 +160,7 @@ test_psgi app, sub {
 
     {
         no warnings 'redefine';
-        local *MetaCPAN::Server::QuerySanitizer::_scan_hash_tree
-            = sub { die "boom\n" };
+        local *MetaCPAN::Server::QuerySanitizer::new = sub { die "boom\n" };
         for my $req (
             POST( '/author/_search', Content => '{"size":1}' ),
             GET( uri( '/author/_search', source => '{"size":1}' ) ),
@@ -227,6 +228,7 @@ sub test_all_methods {
 
     foreach my $req (
         POST( '/author/_search', Content => $search ),
+        POST( '/author',         Content => $search ),
         GET( uri( '/author/_search', source => $search ) ),
         GET( uri( '/author',         source => $search ) ),
         HTTP::Request->new(
@@ -466,6 +468,10 @@ push @rejected,
     [ bool => { query => { bool => [] } } ],
     [
         functions => { query => { function_score => { functions => ['x'] } } }
+    ],
+    [
+        functions =>
+            { query => { function_score => { functions => [undef] } } }
     ],
     [ aggs  => { aggs  => [] } ],
     [ aggs  => { aggs  => { a     => [] } } ],
