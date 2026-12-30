@@ -8,8 +8,13 @@ use IO::Compress::Gzip          qw( gzip $GzipError );
 use MetaCPAN::ESConfig          qw( es_doc_path );
 use MetaCPAN::Script::BusFactor ();
 use MetaCPAN::Server::Config    ();
-use Path::Tiny                  qw( tempdir );
-use Test::Fatal                 qw( exception );
+use MetaCPAN::TestHelpers       qw(
+    capture_logs
+    like_logged_exception
+    multiline_diag
+);
+use Path::Tiny  qw( tempdir );
+use Test::Fatal qw( exception );
 use Test::More;
 use URI::file ();
 
@@ -60,7 +65,8 @@ subtest(
         my $file = $dir->child('bus_factor.json');
         $file->spew_raw($json);
 
-        like( exception { script_for($file)->retrieve_bus_factor_data },
+        like_logged_exception(
+            sub { script_for($file)->retrieve_bus_factor_data },
             qr/Bus factor feed is larger than 1000 bytes/, 'dies' );
     }
 );
@@ -82,7 +88,7 @@ subtest(
             }
         );
 
-        like( exception { $script->retrieve_bus_factor_data },
+        like_logged_exception( sub { $script->retrieve_bus_factor_data },
             qr/unsupported Content-Encoding 'deflate'/, 'dies' );
     }
 );
@@ -94,7 +100,7 @@ subtest(
         $script->ua->add_handler( request_send =>
                 sub { HTTP::Response->new( 500, 'Internal Server Error' ) } );
 
-        like( exception { $script->retrieve_bus_factor_data },
+        like_logged_exception( sub { $script->retrieve_bus_factor_data },
             qr/500 Internal Server Error/, 'dies' );
     }
 );
@@ -104,7 +110,7 @@ subtest(
         my $file = $dir->child('empty.json');
         $file->spew_raw('{}');
 
-        like( exception { script_for($file)->run },
+        like_logged_exception( sub { script_for($file)->run },
             qr/Bus factor feed has no bus_factor entries/, 'dies' );
     }
 );
@@ -148,8 +154,23 @@ subtest(
         $file->spew_raw('{"Binary-Data":{"bus_factor":2147483648}}');
         my $script = script_for($file);
 
-        like( exception { $script->run },
-            qr/Bus factor updates failed: 1/, 'dies' );
+        my $error;
+        my @logs = capture_logs {
+            $error = exception { $script->run }
+        };
+        like( $error, qr/Bus factor updates failed: 1/, 'dies' );
+        is( scalar @logs, 2, 'logs two messages' )
+            or multiline_diag( 'captured logs' => join q{}, @logs );
+        like(
+            $logs[0],
+            qr/Bus factor bulk error \[update\]/,
+            'logs the bulk error'
+        );
+        like(
+            $logs[1],
+            qr/Bus factor updates failed: 1/,
+            'logs the failure count'
+        );
         is( stored_bus_factor( $script, 'Binary-Data' ),
             5, 'stored bus_factor is untouched' );
     }
@@ -179,7 +200,7 @@ subtest(
         my $file = $dir->child('invalid.json');
         $file->spew_raw('{');
 
-        like( exception { script_for($file)->run },
+        like_logged_exception( sub { script_for($file)->run },
             qr/Bus factor feed is not valid JSON/, 'dies' );
     }
 );
@@ -188,8 +209,8 @@ subtest(
     'feed that does not match the schema' => sub {
         my $file = $dir->child('array.json');
         $file->spew_raw('[]');
-        like(
-            exception { script_for($file)->run },
+        like_logged_exception(
+            sub { script_for($file)->run },
             qr/does not match schema: '': got array, not object/,
             'non-object feed dies'
         );
@@ -210,14 +231,20 @@ subtest(
                 qq({"Binary-Data":{"bus_factor":7},"Foo-1539":$entry}));
             my $script = script_for($file);
 
-            like( exception { $script->run }, $bad{$entry}, "$entry dies" );
+            like_logged_exception( sub { $script->run },
+                $bad{$entry}, "$entry dies" );
             is( stored_bus_factor( $script, 'Binary-Data' ),
                 5, "$entry: nothing is written" );
         }
 
         $file->spew_raw(
             '{"A-1539":{"bus_factor":"x"},"B-1539":{"bus_factor":"x"}}');
-        my $error = exception { script_for($file)->run };
+        my $error;
+        my @logs = capture_logs {
+            $error = exception { script_for($file)->run }
+        };
+        is( scalar @logs, 1, 'two bad entries log one message' )
+            or multiline_diag( 'captured logs' => join q{}, @logs );
         my @named = $error =~ m{'/([AB]-1539)/bus_factor'}g;
         is( scalar @named, 1, 'only one of two bad entries is reported' );
     }

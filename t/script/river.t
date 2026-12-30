@@ -5,6 +5,7 @@ use lib 't/lib';
 use MetaCPAN::ESConfig       qw( es_doc_path );
 use MetaCPAN::Script::River  ();
 use MetaCPAN::Server::Config ();
+use MetaCPAN::TestHelpers    qw( like_logged_exception );
 use Path::Tiny               qw( tempdir );
 use Test::Fatal              qw( exception );
 use Test::More;
@@ -66,9 +67,9 @@ subtest(
 
 subtest(
     'only unknown distributions' => sub {
-        like(
-            exception {
-                script_for(qq({"No-Such-Dist-1539":$counts}))->run
+        like_logged_exception(
+            sub {
+                script_for(qq({"No-Such-Dist-1539":$counts}))->run;
             },
             qr/River feed matched no indexed distributions/,
             'dies'
@@ -91,7 +92,8 @@ subtest(
         for my $entry ( sort keys %bad ) {
             my $script = script_for(qq({"$dist":$valid,"Foo-1539":$entry}));
 
-            like( exception { $script->run }, $bad{$entry}, "$entry dies" );
+            like_logged_exception( sub { $script->run },
+                $bad{$entry}, "$entry dies" );
             is_deeply( stored_river( $script, $dist ),
                 $before, "$entry: nothing is written" );
         }
@@ -100,14 +102,14 @@ subtest(
 
 subtest(
     'invalid JSON' => sub {
-        like( exception { script_for('{')->run },
+        like_logged_exception( sub { script_for('{')->run },
             qr/River feed is not valid JSON/, 'dies' );
     }
 );
 
 subtest(
     'empty feed' => sub {
-        like( exception { script_for('{}')->run },
+        like_logged_exception( sub { script_for('{}')->run },
             qr/River feed has no entries/, 'dies' );
     }
 );

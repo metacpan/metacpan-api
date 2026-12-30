@@ -2,10 +2,9 @@ use strict;
 use warnings;
 use lib 't/lib';
 
-use CPAN::Meta                    ();
-use Log::Contextual               qw( with_logger );
-use Log::Contextual::SimpleLogger ();
-use MetaCPAN::Util                qw(
+use CPAN::Meta            ();
+use MetaCPAN::TestHelpers qw( capture_logs );
+use MetaCPAN::Util        qw(
     extract_section
     fix_sort_value
     generate_sid
@@ -96,12 +95,7 @@ is(
     'strip_pod allows characters outside latin-1 range correctly'
 );
 {
-    my @log_lines;
-    my $collect_logger = Log::Contextual::SimpleLogger->new( {
-        levels_upto => 'debug',
-        coderef     => sub { push @log_lines, @_ },
-    } );
-    with_logger $collect_logger, sub {
+    my @log_lines = capture_logs {
         is(
             strip_pod('pod with errors E<'),
             'pod with errors E<>',
