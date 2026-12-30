@@ -6,6 +6,7 @@ use feature qw(state);
 
 use Carp                     qw( croak );
 use HTTP::Request::Common    qw( DELETE GET POST );    ## no perlimports
+use Log::Log4perl            qw( :levels );
 use MetaCPAN::ESConfig       qw( es_doc_path );
 use MetaCPAN::Server         ();
 use MetaCPAN::Server::Config ();
@@ -21,6 +22,9 @@ our @EXPORT_OK = qw(
     test_psgi app
     query
 );
+
+# With no config, Log::Log4perl::Catalyst logs everything from DEBUG up.
+Log::Log4perl->get_logger(q{})->level($WARN);
 
 # Begin the load-order dance.
 

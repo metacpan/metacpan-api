@@ -6,21 +6,26 @@ use warnings;
 package    # no_index
     MetaCPAN::TestHelpers;
 
-use Cpanel::JSON::XS         qw( decode_json );
-use MetaCPAN::Server::Config ();
-use MetaCPAN::Util           qw( root_dir );
-use Path::Tiny               qw( path );
+use Cpanel::JSON::XS              qw( decode_json );
+use Log::Contextual               qw( with_logger );
+use Log::Contextual::SimpleLogger ();
+use MetaCPAN::Server::Config      ();
+use MetaCPAN::Util                qw( root_dir );
+use Path::Tiny                    qw( path );
+use Test::Fatal                   qw( exception );
 use Test::More;
 use Test::Routine::Util qw( run_tests );
 use Try::Tiny           qw( try );
 
 use Exporter qw( import );
 our @EXPORT = qw(
+    capture_logs
     decode_json_ok
     testdata_dir
     fakecpan_dir
     get_config
     hex_escape
+    like_logged_exception
     multiline_diag
     run_tests
     test_cache_headers
@@ -57,6 +62,55 @@ sub hex_escape {
     my $s = shift;
     $s =~ s/([^a-zA-Z0-9[:punct:] \t\n])/sprintf("\\x{%x}", ord $1)/ge;
     $s;
+}
+
+=head2 capture_logs
+
+    my @logs = capture_logs { $script->run };
+
+Runs a block and returns the messages it logged through L<Log::Contextual> at
+C<warn> and above, each in the form C<"[level] message\n">.
+
+The first C<set_logger_once> call in a process must happen outside the block,
+or the logger it sets is lost when the block ends.
+
+=cut
+
+sub capture_logs (&) {
+    my ($code) = @_;
+    my @logs;
+    my $logger = Log::Contextual::SimpleLogger->new( {
+        levels_upto => 'warn',
+        coderef     => sub { push @logs, @_ },
+    } );
+    with_logger $logger, $code;
+    return @logs;
+}
+
+=head2 like_logged_exception
+
+    like_logged_exception( sub { $script->run }, qr/no entries/, 'dies' );
+
+Tests that the code dies with an error matching the regex, and that it logs
+exactly one message, matching the same regex. See L</capture_logs>.
+
+=cut
+
+sub like_logged_exception {
+    my ( $code, $re, $desc ) = @_;
+    my $error;
+    my @logs = capture_logs {
+        $error = exception { $code->() }
+    };
+
+    local $Test::Builder::Level = $Test::Builder::Level + 1;
+    my @results = (
+        like( $error, $re, $desc ),
+        is( scalar @logs, 1, "$desc: logs one message" ),
+        like( $logs[0], $re, "$desc: logs the error" ),
+    );
+    multiline_diag( 'captured logs' => join q{}, @logs )
+        if grep { !$_ } @results;
 }
 
 sub decode_json_ok {

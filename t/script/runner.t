@@ -3,6 +3,7 @@ use warnings;
 use lib 't/lib';
 
 use MetaCPAN::Script::Runner ();
+use MetaCPAN::TestHelpers    qw( capture_logs );
 use Module::Pluggable search_dirs => ['t/lib'];
 use Test::More;
 
@@ -18,7 +19,14 @@ subtest 'runner fails' => sub {
     local @ARGV
         = ( 'mockerror', '--error', 11, '--message', 'mock error message' );
 
-    ok( !MetaCPAN::Script::Runner::run, 'fails as expected' );
+    my @logs = capture_logs {
+        ok( !MetaCPAN::Script::Runner::run, 'fails as expected' );
+    };
+    is_deeply(
+        \@logs,
+        ["[error] mock error message\n"],
+        'logs only the error'
+    );
 
     is( $MetaCPAN::Script::Runner::EXIT_CODE,
         11, "Exit Code '11' as expected" );
@@ -41,7 +49,14 @@ subtest 'runner exits with error' => sub {
         'mock handled error message'
     );
 
-    ok( !MetaCPAN::Script::Runner::run, 'fails as expected' );
+    my @logs = capture_logs {
+        ok( !MetaCPAN::Script::Runner::run, 'fails as expected' );
+    };
+    is_deeply(
+        \@logs,
+        ["[fatal] mock handled error message\n"],
+        'logs only the error'
+    );
 
     is( $MetaCPAN::Script::Runner::EXIT_CODE,
         17, "Exit Code '17' as expected" );

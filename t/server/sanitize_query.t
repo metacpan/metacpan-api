@@ -161,16 +161,21 @@ test_psgi app, sub {
     {
         no warnings 'redefine';
         local *MetaCPAN::Server::QuerySanitizer::new = sub { die "boom\n" };
+        my @logs;
+        local *Log::Log4perl::Catalyst::error = sub { push @logs, $_[1] };
         for my $req (
             POST( '/author/_search', Content => '{"size":1}' ),
             GET( uri( '/author/_search', source => '{"size":1}' ) ),
         ) {
             my $name = join q{ }, $req->method, 'when the check fails';
-            my $res  = $cb->($req);
+            @logs = ();
+            my $res = $cb->($req);
             is $res->code, 500, "$name is an error";
             is_deeply decode_json_ok($res),
                 { message => 'unable to check the search body' },
                 "$name does not search";
+            is_deeply \@logs, ["search body check failed: boom\n"],
+                "$name logs only the failure";
         }
     }
 
